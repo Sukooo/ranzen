@@ -6,7 +6,7 @@ import {
 	parseUploadResults
 } from '../../src/apps/lessons/parse.js';
 import { parseHtml } from '../../src/html.js';
-import { driftLog, failureCode } from '../failure.js';
+import { driftLog, expectedLayout, failureCode } from '../failure.js';
 
 const TEACHER = '<button class="btn btn-md dropdown-toggle" title="Muster, Max (MUS)">MUS</button>';
 
@@ -342,6 +342,15 @@ test('rejects unknown layouts', () => {
 		const page = parseHtml(`<div id="mappen">${folders}</div>`);
 		expect(failureCode(() => parseOverview(page))).toBe('LAYOUT_CHANGED');
 	}
+});
+
+test('names where a course link outside a card sits, without its text', () => {
+	const page = parseHtml(
+		`<div id="mappen"><div class="row"><div class="panel panel-default"><a class="btn" href="meinunterricht.php?a=sus_view&id=2">Max Mustermann</a></div></div></div>`
+	);
+	expect(expectedLayout(() => parseOverview(page))).toBe(
+		'.thumbnail cards around every course in #mappen, found #mappen > div.row > div.panel.panel-default > a.btn'
+	);
 });
 
 test('reads homework state from either badge and reports a missing one', () => {
