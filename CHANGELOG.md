@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/Sukooo/ranzen/compare/v0.4.2...v0.4.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **lessons:** say where a course link outside a card sits ([#12](https://github.com/Sukooo/ranzen/issues/12)) ([ad10ab4](https://github.com/Sukooo/ranzen/commit/ad10ab49d18c7e94312422cdfc55948bcf792ced))
+
 ## [0.4.2](https://github.com/Sukooo/ranzen/compare/v0.4.1...v0.4.2) (2026-11-03)
 
 
