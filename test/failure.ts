@@ -12,6 +12,19 @@ export function failureCode(work: () => unknown): FailureCode | null {
 	return null;
 }
 
+// What a LAYOUT_CHANGED failure says ranzen expected, or null if the call returns.
+export function expectedLayout(work: () => unknown): string | null {
+	try {
+		work();
+	} catch (error) {
+		if (isRanzenError(error) && error.failure.code === 'LAYOUT_CHANGED') {
+			return error.failure.expected;
+		}
+		throw error;
+	}
+	return null;
+}
+
 // A drift sink that records what a parser reports.
 export function driftLog(): { drift: DriftSink; details: string[] } {
 	const details: string[] = [];

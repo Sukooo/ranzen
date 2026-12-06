@@ -4,6 +4,7 @@ import {
 	attr,
 	cells,
 	hasClass,
+	markupPath,
 	one,
 	ownText,
 	rawText,
@@ -37,8 +38,11 @@ export function parseOverview(document: Document, drift: DriftSink = ignoreDrift
 	// An empty #mappen is a valid account without courses; a skipped course would read as gone.
 	const links = all('a[href*="sus_view"]', folders);
 	const carded = new Set(cards.flatMap((card) => all('a[href*="sus_view"]', card)));
-	if (links.some((link) => !carded.has(link))) {
-		throw layoutChanged('.thumbnail cards around every course in #mappen');
+	const uncarded = links.find((link) => !carded.has(link));
+	if (uncarded) {
+		throw layoutChanged(
+			`.thumbnail cards around every course in #mappen, found ${markupPath(uncarded, folders)}`
+		);
 	}
 	const latest = one('#aktuellTable', document);
 	if (!latest && one('tr[data-entry]', document)) {

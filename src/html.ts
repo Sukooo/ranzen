@@ -107,6 +107,20 @@ export function hasClass(node: Element | null | undefined, name: string): boolea
 	return (node?.attribs.class ?? '').split(/\s+/).includes(name);
 }
 
+/** Tags and classes from root down to node, e.g. "#mappen > div.row > a.btn"; never text or other attributes. */
+export function markupPath(node: Element, root: Element): string {
+	const steps: string[] = [];
+	for (let at: Element | null = node; at && at !== root;) {
+		const classes = (at.attribs.class ?? '')
+			.split(/\s+/)
+			.filter((name) => /^[\w-]{1,40}$/.test(name));
+		steps.unshift([at.name, ...classes].join('.'));
+		at = at.parent && isTag(at.parent) ? at.parent : null;
+	}
+	const id = root.attribs.id;
+	return [id && /^[\w-]{1,40}$/.test(id) ? `#${id}` : root.name, ...steps].join(' > ');
+}
+
 /** Markup inside portal JSON values, e.g. <del>Mül</del>, as plain text. */
 export function stripTags(value: string): string {
 	if (!/[<&]/.test(value)) return value.trim();
