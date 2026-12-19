@@ -138,6 +138,34 @@ describe('app context', () => {
 		expect(error.failure).toEqual({ code: 'PORTAL_ERROR', notice: 'Der Kurs ist archiviert.' });
 	});
 
+	test('reads refused input as a portal notice, and other 422 answers as a changed layout', async () => {
+		const cases: [string, RanzenError['failure']['code'], string | null][] = [
+			[
+				'{"title":"Fehler","detail":"Empfänger nicht erlaubt."}',
+				'PORTAL_ERROR',
+				'Empfänger nicht erlaubt.'
+			],
+			['{"title":"Fehler"}', 'PORTAL_ERROR', 'Fehler'],
+			['{"detail":""}', 'LAYOUT_CHANGED', null],
+			['<html>Fehler</html>', 'LAYOUT_CHANGED', null]
+		];
+		for (const [body, code, notice] of cases) {
+			const { connection } = connect(() => reply(422, body));
+			const error = await caught(
+				connection.open(raw).page({ path: 'nachrichten.php', form: { a: 'reply' }, ajax: true })
+			);
+			expect(error.code).toBe(code);
+			if (error.failure.code === 'PORTAL_ERROR') expect(error.failure.notice).toBe(notice ?? '');
+		}
+	});
+
+	test('decrypts what the portal sealed with the session secret', () => {
+		const context = connect().connection.open(raw);
+		expect(context.decrypt(seal('Grüße', secret))).toBe('Grüße');
+		expect(context.decrypt(context.encrypt('hin und zurück'))).toBe('hin und zurück');
+		expect(() => context.decrypt('kein Geheimnis')).toThrow('Could not decrypt portal content.');
+	});
+
 	test('keeps requests on the portal', async () => {
 		const { connection } = connect();
 		const error = await caught(connection.open(raw).page({ path: 'https://example.com/' }));

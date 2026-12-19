@@ -4,6 +4,7 @@
 import { calendar } from '../src/apps/calendar/index.js';
 import { catalog } from '../src/apps/catalog/index.js';
 import { lessons } from '../src/apps/lessons/index.js';
+import { messages } from '../src/apps/messages/index.js';
 import { profile } from '../src/apps/profile/index.js';
 import { substitutions } from '../src/apps/substitutions/index.js';
 import {
@@ -92,6 +93,10 @@ async function run(connection: Connection): Promise<void> {
 	);
 	const first = upcoming?.[0];
 	if (first) await check('calendar.details', () => dates.details(first.id));
+	// Read-only: opening a thread changes its read state on the portal, so the canary never does.
+	const inbox = connection.open(messages);
+	await check('messages.unreadCount', () => inbox.unreadCount());
+	await check('messages.list', () => inbox.list());
 	await check('keepAlive', () => connection.keepAlive());
 }
 

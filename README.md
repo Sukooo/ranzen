@@ -38,6 +38,7 @@ Every portal feature is an app that you open on a connection. Opening makes no r
 | `@ranzenjs/client/substitutions` | Vertretungsplan | `plan({ full })`                                                                                                                                                     |
 | `@ranzenjs/client/profile`       | Benutzerdaten   | `get()`                                                                                                                                                              |
 | `@ranzenjs/client/calendar`      | Kalender        | `events({ from, to })`, `categories()`, `details(id)`                                                                                                                |
+| `@ranzenjs/client/messages`      | Nachrichten     | `unreadCount()`, `list({ filter })`, `thread(id)`, `refresh(id, { since })`, `searchRecipients()`, `groupMembers()`, `send()`, `reply()`, `hide()`, `unhide()`       |
 | `@ranzenjs/client/catalog`       | Start page      | `list()`, `offers(app)`                                                                                                                                              |
 
 Schools turn apps on and off. To find out whether an account has an app, ask
@@ -100,6 +101,46 @@ from `2026-10-19 00:00:00` to `2026-10-20 00:00:00` lasts only the 19th.
 
 `details(id)` loads the responsible person's display name and the target groups of one event. It
 reports `NOT_FOUND` for an unknown id.
+
+### Messages
+
+```ts
+import { messages } from '@ranzenjs/client/messages';
+
+const inbox = connection.open(messages);
+const unread = await inbox.unreadCount();
+const conversations = await inbox.list(); // { filter: 'hidden' } or 'all' for hidden ones
+const thread = await inbox.thread(conversations[0].id); // marks the conversation as read
+const { cursor, messages: newer } = await inbox.refresh(thread.id, { since: thread.refreshCursor });
+```
+
+`list()` returns conversations without their messages. Senders and recipients are
+`{ name, role }`, where `role` is `teacher`, `student`, `parent`, `group` or `null`, read from
+the portal's icons. Times are the portal's Europe/Berlin wall clock, e.g. `"2026-10-16T11:58"`,
+and the portal's `heute` and `gestern` become real dates. Subjects and message bodies are plain
+text with their line breaks; the portal's formatting marks stay as written.
+
+`thread(id)` loads every message, oldest first. **The portal marks the conversation as read when
+it is opened**, just like its own page does. `permissions` says what the portal's page would
+allow: `canReplyAll`, `canReplyPrivately` (pick one sender; a student may only pick another student
+when `allowStudentToStudent` is set), and `privateReplyOnlyTo` when replies may only go to the
+first sender. `refresh()` fetches replies after a cursor, the way the portal's page polls; pass its
+`cursor` to the next call. Both report `NOT_FOUND` for a conversation the account cannot see.
+
+```ts
+const { recipients } = await inbox.searchRecipients('Muster'); // at least two characters
+const { id } = await inbox.send({ to: [recipients[0].id], subject: 'Frage', body: 'Hallo!' });
+if (id) {
+	// id is null when the portal sends no id back; the message is still sent.
+	await inbox.reply({ thread: id, body: 'Danke!' }); // to: a ThreadMessage.senderId answers one sender
+	await inbox.hide(id); // unhide() shows it again; so does a new reply
+}
+```
+
+`send()` and `reply()` are not idempotent, so after a failed call read the thread before
+retrying. When the portal refuses a message, for example a recipient the account may not write
+to, they report `PORTAL_ERROR` with the portal's own text in `notice`. `groupOnly`,
+`privateRepliesOnly` and `allowReplies: false` are options the portal offers to teachers only.
 
 ### Sessions
 
