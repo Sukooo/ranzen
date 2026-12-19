@@ -46,6 +46,10 @@
 			"types": "./dist/apps/calendar/index.d.ts",
 			"default": "./dist/apps/calendar/index.js"
 		},
+		"./messages": {
+			"types": "./dist/apps/messages/index.d.ts",
+			"default": "./dist/apps/messages/index.js"
+		},
 		"./kurswahl": {
 			"types": "./dist/kurswahl/index.d.ts",
 			"default": "./dist/kurswahl/index.js"
