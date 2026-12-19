@@ -305,16 +305,16 @@ export function parseReplied(body: string): void {
 	writeAnswer(body, 'the answer to a reply');
 }
 
+const NO_ERROR: unknown[] = [undefined, null, false, 0, '', '0'];
+
 // Only an object without a failure flag counts as sent; `false` or an error is the portal saying no.
 function writeAnswer(body: string, what: string): Record<string, unknown> {
 	const data = parseJson(body, what);
 	if (data === false) throw notSent('');
 	if (!isRecord(data) || Array.isArray(data)) throw layoutChanged(`${what} as an object`);
 	const error = typeof data.error === 'string' ? data.error.trim() : data.error;
-	const failed =
-		(typeof error === 'string' && error !== '' && error !== '0') ||
-		(typeof error === 'number' && error !== 0) ||
-		error === true;
+	// Any error value but an empty one, including an object or a list, is a failure.
+	const failed = !NO_ERROR.includes(error);
 	if (data.back === false || failed) {
 		// Numeric error codes mean nothing to a reader, so only a worded error becomes the notice.
 		throw notSent(typeof error === 'string' && !/^-?\d+$/.test(error) ? error : '');

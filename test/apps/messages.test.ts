@@ -550,6 +550,8 @@ describe('app', () => {
 			],
 			['{"error":"-1"}', { code: 'PORTAL_ERROR', notice: '' }],
 			['{"error":true}', { code: 'PORTAL_ERROR', notice: '' }],
+			['{"error":{"message":"denied"}}', { code: 'PORTAL_ERROR', notice: '' }],
+			['{"error":["denied"]}', { code: 'PORTAL_ERROR', notice: '' }],
 			['null', { code: 'LAYOUT_CHANGED' }],
 			['[]', { code: 'LAYOUT_CHANGED' }],
 			['"ok"', { code: 'LAYOUT_CHANGED' }]
