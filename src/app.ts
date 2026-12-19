@@ -1,6 +1,6 @@
 import { RanzenError, fail, layoutChanged } from './errors.js';
 import { all, one, parseHtml, text, type Document } from './html.js';
-import { seal } from './protocol/cipher.js';
+import { seal, unseal } from './protocol/cipher.js';
 import { PAGES } from './protocol/endpoints.js';
 import type { Account, Session } from './session.js';
 import type { Exchange } from './transport/http.js';
@@ -39,6 +39,8 @@ export interface AppContext {
 	download(request: PageRequest): Promise<Download>;
 	/** Encrypts a value the way the portal's own $.crypt() does, e.g. a password it asks for again. */
 	encrypt(value: string): string;
+	/** Decrypts a value the portal sealed for its own $.decrypt(), e.g. a message list; DECRYPT_FAILED if it cannot. */
+	decrypt(sealed: string): string;
 	/** Reports a non-fatal mismatch with the portal, e.g. an unknown table column. */
 	drift(detail: string): void;
 }
@@ -64,6 +66,8 @@ export function defineApp<Api>(info: AppInfo, create: (context: AppContext) => A
 	return Object.freeze({ ...info, create });
 }
 
+const UTF8 = new TextDecoder();
+
 // Live pages break the line inside the title, e.g. "<title>\n\t\tFehler - Schulportal Hessen".
 const ERROR_TITLE = /<title>\s*Fehler\b/;
 
@@ -74,10 +78,16 @@ export function createContext(session: Session, drift: (detail: string) => void)
 		},
 		drift,
 		encrypt: (value) => seal(value, session.secret),
+		decrypt(sealed) {
+			const plain = unseal(sealed, session.secret);
+			if (!plain) throw fail('DECRYPT_FAILED', 'Could not decrypt portal content.');
+			return UTF8.decode(plain);
+		},
 		async page(request) {
 			const exchange = toExchange(request);
 			const reply = await session.send(exchange);
 			ensureStayed(reply.url, exchange.url);
+			if (reply.status === 422) rejectInput(reply.text);
 			ensureOk(reply.status, exchange.url.pathname);
 			if (ERROR_TITLE.test(reply.text)) throw portalError(parseHtml(reply.text));
 			return { url: reply.url, status: reply.status, headers: reply.headers, text: reply.text };
@@ -155,6 +165,29 @@ export function ensureOk(status: number, path: string): void {
 	if (status === 401) throw fail('SESSION_EXPIRED', 'The portal session has ended.');
 	if (status === 403) throw fail('FORBIDDEN', `The portal refused ${path}.`);
 	throw layoutChanged(`${path} to exist, not HTTP ${status}`);
+}
+
+/**
+ * Portal scripts answer refused input, e.g. a recipient the account may not write to, with
+ * HTTP 422 and JSON such as {"title":"Fehler","detail":"..."}; anything else stays an unknown 4xx.
+ */
+function rejectInput(body: string): void {
+	let data: unknown;
+	try {
+		data = JSON.parse(body);
+	} catch {
+		return;
+	}
+	if (typeof data !== 'object' || data === null) return;
+	const { title, detail } = data as { title?: unknown; detail?: unknown };
+	const notice = [detail, title].find(
+		(value): value is string => typeof value === 'string' && value.trim() !== ''
+	);
+	if (notice === undefined) return;
+	throw new RanzenError(
+		{ code: 'PORTAL_ERROR', notice: notice.trim() },
+		'The portal refused the request.'
+	);
 }
 
 function portalError(document: Document): RanzenError {
