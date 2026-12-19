@@ -137,6 +137,25 @@ describe('headers', () => {
 		);
 		expect(failureCode(() => parseHeaders('<html>', plain))).toBe('LAYOUT_CHANGED');
 	});
+
+	test('fails a list that claims rows but sends none, or has no readable total', () => {
+		expect(parseHeaders('{"total":"0","rows":""}', plain)).toEqual([]);
+		for (const body of [
+			'{"total":5}',
+			'{"total":5,"rows":""}',
+			'{"total":5,"rows":null}',
+			'{"total":"5","rows":[]}',
+			'{"rows":""}',
+			'{"total":"viele","rows":""}',
+			'{"total":-1,"rows":""}',
+			'{"total":1.5,"rows":""}'
+		]) {
+			expect([body, failureCode(() => parseHeaders(body, plain))]).toEqual([
+				body,
+				'LAYOUT_CHANGED'
+			]);
+		}
+	});
 });
 
 const ROOT = {
@@ -263,6 +282,37 @@ describe('thread', () => {
 		});
 	});
 
+	test('offers a student private replies to other students only when the school allows it', () => {
+		const rules = (root: Record<string, unknown>, extra?: Record<string, unknown>) =>
+			parseThread(read({ ...ROOT, ...root }, extra), plain).permissions;
+		const student = { Sender: '816', SenderArt: 'Teilnehmer' };
+		const fromStudents = {
+			...student,
+			reply: [{ ...ROOT.reply[0], ...student, Id: 103, own: false }]
+		};
+		// Only other students wrote, and the setting is off: no private-reply arrow anywhere.
+		expect(rules(fromStudents)).toMatchObject({
+			canReply: true,
+			canReplyAll: true,
+			canReplyPrivately: false,
+			allowStudentToStudent: false
+		});
+		expect(rules(fromStudents, { ToolOptions: { AllowSuSToSuSMessages: 'on' } })).toMatchObject({
+			canReplyPrivately: true,
+			allowStudentToStudent: true
+		});
+		// Teachers and parents see the arrow on students' messages either way.
+		expect(rules(fromStudents, { UserTyp: 'Betreuer' })).toMatchObject({ canReplyPrivately: true });
+		// A teacher's reply in the conversation is still a private target for the student.
+		const withTeacher = {
+			...student,
+			reply: [{ ...ROOT.reply[0], Id: 104, Sender: '815', SenderArt: 'Betreuer', own: false }]
+		};
+		expect(rules(withTeacher)).toMatchObject({ canReplyPrivately: true });
+		// Your own messages are never a private target.
+		expect(rules({ own: true, reply: [] })).toMatchObject({ canReplyPrivately: false });
+	});
+
 	test('reports unknown and foreign conversations as not found', () => {
 		expect(failureCode(() => parseThread('{"error":"-1"}', plain))).toBe('NOT_FOUND');
 		expect(failureCode(() => parseThread('{"back":false}', plain))).toBe('NOT_FOUND');
@@ -287,6 +337,11 @@ describe('thread', () => {
 			cursor: '17',
 			messages: []
 		});
+		for (const update of [{ time: '17' }, { time: '17', reply: null }, { time: '17', reply: [] }]) {
+			expect(failureCode(() => parseThreadUpdate(JSON.stringify(update), plain))).toBe(
+				'LAYOUT_CHANGED'
+			);
+		}
 	});
 });
 
@@ -484,6 +539,41 @@ describe('app', () => {
 			{ name: 'groupOnly', value: 'ja' },
 			{ name: 'noAnswerAllowed', value: 'ja' }
 		]);
+	});
+
+	test('fails a send the portal did not confirm', async () => {
+		const answers: [string, Record<string, unknown>][] = [
+			['false', { code: 'PORTAL_ERROR', notice: '' }],
+			[
+				'{"back":false,"error":"Kein Empfänger"}',
+				{ code: 'PORTAL_ERROR', notice: 'Kein Empfänger' }
+			],
+			['{"error":"-1"}', { code: 'PORTAL_ERROR', notice: '' }],
+			['{"error":true}', { code: 'PORTAL_ERROR', notice: '' }],
+			['null', { code: 'LAYOUT_CHANGED' }],
+			['[]', { code: 'LAYOUT_CHANGED' }],
+			['"ok"', { code: 'LAYOUT_CHANGED' }]
+		];
+		for (const [answer, failure] of answers) {
+			const { api } = connect(() =>
+				reply(200, answer, { 'content-type': 'text/plain; charset=UTF-8' })
+			);
+			const message = { to: ['l-1'], subject: 'Frage', body: 'Hallo!' };
+			expect([answer, (await caught(api.send(message))).failure]).toEqual([
+				answer,
+				expect.objectContaining(failure)
+			]);
+			expect([
+				answer,
+				(await caught(api.reply({ thread: 'u-101', body: 'Danke!' }))).failure
+			]).toEqual([answer, expect.objectContaining(failure)]);
+		}
+		// An empty error is no error.
+		const { api } = connect(() => json({ back: true, error: '', data: 'u-203' }));
+		expect(await api.send({ to: ['l-1'], subject: 'Frage', body: 'Hallo!' })).toEqual({
+			id: 'u-203'
+		});
+		await api.reply({ thread: 'u-101', body: 'Danke!' });
 	});
 
 	test('refuses incomplete messages without a request', async () => {

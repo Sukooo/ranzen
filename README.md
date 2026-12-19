@@ -122,15 +122,19 @@ text with their line breaks; the portal's formatting marks stay as written.
 
 `thread(id)` loads every message, oldest first. **The portal marks the conversation as read when
 it is opened**, just like its own page does. `permissions` says what the portal's page would
-allow: `canReplyAll`, `canReplyPrivately`, and `privateReplyOnlyTo` when replies may only go to
-the sender. `refresh()` fetches replies after a cursor, the way the portal's page polls; pass its
+allow: `canReplyAll`, `canReplyPrivately` (pick one sender; a student may only pick another student
+when `allowStudentToStudent` is set), and `privateReplyOnlyTo` when replies may only go to the
+first sender. `refresh()` fetches replies after a cursor, the way the portal's page polls; pass its
 `cursor` to the next call. Both report `NOT_FOUND` for a conversation the account cannot see.
 
 ```ts
 const { recipients } = await inbox.searchRecipients('Muster'); // at least two characters
 const { id } = await inbox.send({ to: [recipients[0].id], subject: 'Frage', body: 'Hallo!' });
-await inbox.reply({ thread: id!, body: 'Danke!' }); // to: a ThreadMessage.senderId answers one sender
-await inbox.hide(id!); // unhide() shows it again; so does a new reply
+if (id) {
+	// id is null when the portal sends no id back; the message is still sent.
+	await inbox.reply({ thread: id, body: 'Danke!' }); // to: a ThreadMessage.senderId answers one sender
+	await inbox.hide(id); // unhide() shows it again; so does a new reply
+}
 ```
 
 `send()` and `reply()` are not idempotent, so after a failed call read the thread before

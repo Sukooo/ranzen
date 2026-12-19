@@ -50,8 +50,15 @@ export function parseHeaders(
 ): MessageHeader[] {
 	const data = parseJson(body, 'the message list');
 	if (!isRecord(data) || Array.isArray(data)) throw layoutChanged('the message list as an object');
-	if (Number(data.total) === 0 || data.rows === '' || data.rows == null) return [];
-	if (typeof data.rows !== 'string') throw layoutChanged('sealed rows in the message list');
+	const total =
+		typeof data.total === 'string' && data.total.trim() ? Number(data.total) : data.total;
+	if (typeof total !== 'number' || !Number.isInteger(total) || total < 0) {
+		throw layoutChanged('a total in the message list');
+	}
+	if (total === 0) return [];
+	if (typeof data.rows !== 'string' || !data.rows) {
+		throw layoutChanged('sealed rows in the message list');
+	}
 	const rows = parseJson(decrypt(data.rows), 'the decrypted message list');
 	if (!Array.isArray(rows)) throw layoutChanged('the decrypted message list as a list');
 	const today = berlin(now).date;
@@ -114,7 +121,7 @@ export function parseThread(
 		},
 		recipients: participants(root.empf, drift),
 		otherRecipients: participants(root.WeitereEmpfaenger, drift),
-		permissions: permissions(data, root),
+		permissions: permissions(data, root, replies),
 		refreshCursor
 	};
 }
@@ -128,8 +135,9 @@ export function parseThreadUpdate(
 ): ThreadUpdate {
 	const data = answer(body, 'a message refresh');
 	const cursor = cursorOf(data.time);
-	if (data.reply === '' || data.reply == null) return { cursor, messages: [] };
+	// The portal always answers with a sealed string, an empty one when nothing is new.
 	if (typeof data.reply !== 'string') throw layoutChanged('sealed replies in the message refresh');
+	if (!data.reply) return { cursor, messages: [] };
 	const replies = parseJson(decrypt(data.reply), 'the decrypted message refresh');
 	if (!Array.isArray(replies)) throw layoutChanged('the decrypted message refresh as a list');
 	const today = referenceDay(data.time, now);
@@ -176,11 +184,14 @@ function parseMessage(raw: unknown, today: string, drift: DriftSink): ThreadMess
 // The rules the portal's read.js applies before it shows the reply form and its buttons.
 function permissions(
 	data: Record<string, unknown>,
-	root: Record<string, unknown>
+	root: Record<string, unknown>,
+	replies: unknown[]
 ): ThreadPermissions {
 	const senderId = idOf(root.Sender);
 	const userId = idOf(data.userId);
-	const isSender = root.own === true || (userId !== null && userId === senderId);
+	const mine = (message: Record<string, unknown>) =>
+		message.own === true || (userId !== null && userId === idOf(message.Sender));
+	const isSender = mine(root);
 	const groupOnly = root.groupOnly === 'ja';
 	const privateOnly = root.privateAnswerOnly === 'ja';
 	const noAnswer = root.noAnswerAllowed === 'ja';
@@ -191,12 +202,22 @@ function permissions(
 	const canReply = !(noAnswer && !isSender) && !(hiddenBySender && !answersHidden);
 	const onlyToSender = canReply && privateOnly && !isSender;
 	const tools = isRecord(data.ToolOptions) ? data.ToolOptions : {};
+	const allowStudentToStudent = tools.AllowSuSToSuSMessages === 'on';
+	// read.js shows a message's private-reply arrow unless a student views another student's message.
+	const studentsOnlyToTeachers = data.UserTyp === 'Teilnehmer' && !allowStudentToStudent;
+	const privateTarget = [root, ...replies].some(
+		(message) =>
+			isRecord(message) &&
+			!mine(message) &&
+			idOf(message.Sender) !== null &&
+			!(studentsOnlyToTeachers && message.SenderArt === 'Teilnehmer')
+	);
 	return {
 		canReply,
 		canReplyAll: canReply && !onlyToSender,
-		canReplyPrivately: canReply && !groupOnly && !privateOnly && !noAnswer,
+		canReplyPrivately: canReply && !groupOnly && !privateOnly && !noAnswer && privateTarget,
 		privateReplyOnlyTo: onlyToSender ? senderId : null,
-		allowStudentToStudent: tools.AllowSuSToSuSMessages === 'on',
+		allowStudentToStudent,
 		hiddenBySender
 	};
 }
@@ -284,16 +305,25 @@ export function parseReplied(body: string): void {
 	writeAnswer(body, 'the answer to a reply');
 }
 
+// Only an object without a failure flag counts as sent; `false` or an error is the portal saying no.
 function writeAnswer(body: string, what: string): Record<string, unknown> {
 	const data = parseJson(body, what);
-	if (!isRecord(data)) return {};
-	if (data.back === false) {
-		throw new RanzenError(
-			{ code: 'PORTAL_ERROR', notice: typeof data.error === 'string' ? data.error.trim() : '' },
-			'The portal did not send the message.'
-		);
+	if (data === false) throw notSent('');
+	if (!isRecord(data) || Array.isArray(data)) throw layoutChanged(`${what} as an object`);
+	const error = typeof data.error === 'string' ? data.error.trim() : data.error;
+	const failed =
+		(typeof error === 'string' && error !== '' && error !== '0') ||
+		(typeof error === 'number' && error !== 0) ||
+		error === true;
+	if (data.back === false || failed) {
+		// Numeric error codes mean nothing to a reader, so only a worded error becomes the notice.
+		throw notSent(typeof error === 'string' && !/^-?\d+$/.test(error) ? error : '');
 	}
 	return data;
+}
+
+function notSent(notice: string): RanzenError {
+	return new RanzenError({ code: 'PORTAL_ERROR', notice }, 'The portal did not send the message.');
 }
 
 const ROLE_ICONS: [string, ParticipantRole][] = [

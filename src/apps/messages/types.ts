@@ -60,14 +60,18 @@ export interface ThreadPermissions {
 	canReply: boolean;
 	/** A reply everyone in the conversation sees (`to: 'all'`). */
 	canReplyAll: boolean;
-	/** A reply to one sender alone, by ThreadMessage.senderId. */
+	/**
+	 * A reply to one sender of your choice, by ThreadMessage.senderId. False when the conversation
+	 * only allows group or forced private replies, or when no message has a sender you may answer
+	 * alone. A student without `allowStudentToStudent` may only pick teachers and parents.
+	 */
 	canReplyPrivately: boolean;
 	/**
-	 * Set when replies may only go to the sender; reply() then needs this as `to`.
-	 * The portal offers no other choice there.
+	 * Set when replies may only go to the first message's sender (`privateAnswerOnly`); reply()
+	 * then needs this as `to`. The portal offers no other choice there, so `canReplyPrivately` is false.
 	 */
 	privateReplyOnlyTo: string | null;
-	/** Students may answer other students alone; without it, private replies to students are not offered. */
+	/** Students may answer other students alone; without it, a student's private replies go to adults only. */
 	allowStudentToStudent: boolean;
 	/** The sender hid the conversation, so it is marked for deletion. */
 	hiddenBySender: boolean;
