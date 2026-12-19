@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/Sukooo/ranzen/compare/v0.4.3...v0.4.4) (2026-12-19)
+
+
+### Features
+
+* **messages:** read and write Nachrichten conversations ([#14](https://github.com/Sukooo/ranzen/issues/14)) ([19fa338](https://github.com/Sukooo/ranzen/commit/19fa33888065a80ae5fec21640bab934b1599524))
+
 ## [0.4.3](https://github.com/Sukooo/ranzen/compare/v0.4.2...v0.4.3) (2026-12-06)
 
 
