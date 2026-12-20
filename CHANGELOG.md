@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/Sukooo/ranzen/compare/v0.4.4...v0.4.5) (2026-12-20)
+
+
+### Features
+
+* **messages:** expose viewerId on MessageThread ([#16](https://github.com/Sukooo/ranzen/issues/16)) ([275bcdb](https://github.com/Sukooo/ranzen/commit/275bcdb5d0d7785d8ab8bdfc9e3d40b8555ebf8f))
+
 ## [0.4.4](https://github.com/Sukooo/ranzen/compare/v0.4.3...v0.4.4) (2026-12-19)
 
 
