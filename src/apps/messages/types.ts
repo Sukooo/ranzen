@@ -88,6 +88,8 @@ export interface MessageThread {
 	/** The portal's short summary of the recipients, e.g. a course. */
 	otherRecipients: Participant[];
 	permissions: ThreadPermissions;
+	/** The logged-in viewer's portal user id, comparable to `ThreadMessage.senderId`; null when the portal omits it. */
+	viewerId: string | null;
 	/** Pass to refresh() as `since` to fetch only newer replies. */
 	refreshCursor: string;
 }
