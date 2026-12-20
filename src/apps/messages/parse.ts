@@ -122,6 +122,7 @@ export function parseThread(
 		recipients: participants(root.empf, drift),
 		otherRecipients: participants(root.WeitereEmpfaenger, drift),
 		permissions: permissions(data, root, replies),
+		viewerId: idOf(data.userId),
 		refreshCursor
 	};
 }

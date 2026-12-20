@@ -245,9 +245,11 @@ describe('thread', () => {
 				allowStudentToStudent: false,
 				hiddenBySender: false
 			},
+			viewerId: '900',
 			refreshCursor: String(TIME)
 		});
 		expect(details).toEqual([]);
+		expect(parseThread(read(ROOT, { userId: undefined }), plain).viewerId).toBeNull();
 	});
 
 	test('derives reply permissions the way the portal page does', () => {
